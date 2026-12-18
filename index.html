@@ -2275,10 +2275,13 @@ body:has(#landingPage:not([hidden])) .wrap{padding-bottom:0}
 
   /* ------------------------------------------------- 방문자 수 (조용히 세기) */
   /* 이 페이지를 연 사람 수를 Firebase `sajuStats` 에 +1 만 해 둔다.
-       sajuStats/total              : 누적 방문 수
-       sajuStats/daily/YYYY-MM-DD   : 날짜별 방문 수 (한국 시간 기준)
+       sajuStats/total                 : 누적 방문(세션) 수
+       sajuStats/daily/YYYY-MM-DD      : 날짜별 방문(세션) 수 (한국 시간 기준)
+       sajuStats/usersTotal            : 누적 고유 사용자 수 (기기당 평생 한 번)
+       sajuStats/usersDaily/YYYY-MM-DD : 날짜별 고유 사용자 수 (기기당 하루 한 번)
      화면에는 아무것도 표시하지 않고, 실패해도 페이지 동작에 영향이 없다.
-     같은 탭 세션에서는 하루 한 번만 센다(sessionStorage).
+     방문 수는 같은 탭 세션에서 하루 한 번만(sessionStorage),
+     고유 사용자 수는 기기(localStorage)에서 한 번만 / 날짜마다 한 번만 센다.
      읽은 값 +1 을 ETag 조건부로 써서 동시 방문이 겹쳐도 하나씩 올라간다. */
   var STATS_PATH = 'sajuStats';
   function seoulDayKey() {
@@ -2310,14 +2313,32 @@ body:has(#landingPage:not([hidden])) .wrap{padding-bottom:0}
       });
   }
   function countVisit() {
+    var day = seoulDayKey();
+    /* ① 방문(세션) 수 — 같은 탭 세션에서 하루 한 번 */
     try {
-      var day = seoulDayKey();
       var key = 'saju_visited_' + day;
-      if (sessionStorage.getItem(key)) return;      // 같은 탭에서 오늘 이미 셈
-      sessionStorage.setItem(key, '1');
-      bumpStat('daily/' + day).catch(function () {});
-      bumpStat('total').catch(function () {});
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, '1');
+        bumpStat('daily/' + day).catch(function () {});
+        bumpStat('total').catch(function () {});
+      }
     } catch (e) {}                                   // 저장소를 못 쓰는 브라우저도 그냥 넘어간다
+    /* ② 고유 사용자 수 — 이 기기에서 처음 열었을 때 누적 +1 */
+    try {
+      var seenKey = 'saju_uid_seen';
+      if (!localStorage.getItem(seenKey)) {
+        localStorage.setItem(seenKey, '1');
+        bumpStat('usersTotal').catch(function () {});
+      }
+    } catch (e) {}
+    /* ③ 고유 사용자 수 — 이 기기에서 오늘 처음 열었을 때 날짜별 +1 */
+    try {
+      var dayKey = 'saju_uid_day';
+      if (localStorage.getItem(dayKey) !== day) {
+        localStorage.setItem(dayKey, day);
+        bumpStat('usersDaily/' + day).catch(function () {});
+      }
+    } catch (e) {}
   }
 
   /* --------------------------------------------------------------- 상태 */
